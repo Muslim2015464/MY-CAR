@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>My Car | হাইওয়ে কার রেসিং</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&family=Inter:wght@600;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+      color: #f8fafc;
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .game-shell {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      height: 100vh;
+      max-height: 920px;
+      display: flex;
+      flex-direction: column;
+      background: #0f172a;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    @media (min-width: 640px) {
+      .game-shell {
+        height: 95vh;
+        border-radius: 26px;
+      }
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .hud-glass {
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .arcade-btn {
+      background: linear-gradient(135deg, #f97316 0%, #ea580c 100%);
+      box-shadow: 0 6px 20px rgba(234, 88, 12, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+    .arcade-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    .arcade-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+    .ctrl-btn {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+      transition: background 0.1s ease, transform 0.08s ease, border-color 0.1s ease;
+    }
+    .ctrl-btn:active, .ctrl-btn.active {
+      transform: scale(0.93);
+    }
+    .nitro-btn.active, .nitro-btn:active {
+      background: rgba(234, 88, 12, 0.85);
+      border-color: rgba(253, 186, 116, 0.95);
+    }
+    .horn-btn.active, .horn-btn:active {
+      background: rgba(234, 179, 8, 0.75);
+      border-color: rgba(254, 240, 138, 0.95);
+    }
+    /* স্টিয়ারিং হুইল কন্টেইনার */
+    #steeringWheelWrap {
+      touch-action: none;
+      cursor: grab;
+      filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.65));
+    }
+    #steeringWheelWrap:active {
+      cursor: grabbing;
+    }
+    #steeringWheel {
+      will-change: transform;
+      transform-origin: center center;
+    }
+    /* ক্র্যাশ ফ্ল্যাশ ওভারলে */
+    #crashFlash {
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-shell">
+    <!-- মূল গেম ক্যানভাস -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- ক্র্যাশ ফ্ল্যাশ -->
+    <div id="crashFlash" class="absolute inset-0 bg-red-500/70 z-15"></div>
+
+    <!-- উপরের HUD -->
+    <header class="absolute top-3 left-3 right-3 flex items-start justify-between gap-2 pointer-events-none z-10">
+      <div class="flex flex-col gap-1.5">
+        <div class="hud-glass px-3 py-1.5 rounded-xl flex items-center gap-3">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 leading-none">স্কোর / Score</div>
+            <div id="scoreEl" class="text-lg font-extrabold text-amber-400 tabular-nums leading-tight">0</div>
+          </div>
+          <div class="w-px h-6 bg-white/15"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 leading-none">দূরত্ব / Dist</div>
+            <div id="distEl" class="text-sm font-bold text-sky-300 tabular-nums leading-tight">0m</div>
+          </div>
+          <div class="w-px h-6 bg-white/15"></div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 leading-none">সেরা / Best</div>
+            <div id="bestEl" class="text-sm font-bold text-emerald-400 tabular-nums leading-tight">0</div>
+          </div>
+        </div>
+        <!-- নাইট্রো বার -->
+        <div class="hud-glass px-2.5 py-1.5 rounded-xl flex items-center gap-2 w-44">
+          <span class="text-[10px] font-bold text-orange-400 uppercase tracking-wide">⚡ Nitro</span>
+          <div class="flex-1 h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="nitroBar" class="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 rounded-full transition-all duration-75" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="hud-glass px-3 py-1.5 rounded-xl text-center min-w-[64px]">
+          <div id="speedEl" class="text-base font-extrabold text-sky-400 tabular-nums leading-none">0</div>
+          <div class="text-[9px] text-slate-400 uppercase tracking-wider">km/h</div>
+        </div>
+        <button id="muteBtn" class="hud-glass w-10 h-10 rounded-xl flex items-center justify-center text-lg hover:bg-slate-800/90 transition cursor-pointer" title="সাউন্ড চালু/বন্ধ করুন">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <!-- স্টার্ট স্ক্রিন ওভারলে -->
+    <div id="startOverlay" class="absolute inset-0 bg-slate-950/78 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+      <div class="mb-4 w-20 h-20 rounded-3xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center shadow-2xl shadow-orange-600/40 border border-white/25">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-11 h-11 text-white" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/>
+        </svg>
+      </div>
+      <h1 class="text-4xl font-black tracking-tight text-white font-['Inter',sans-serif] drop-shadow-lg">
+        My <span class="text-orange-400">Car</span>
+      </h1>
+      <p class="text-sm text-slate-300 mt-1 mb-5 max-w-xs">
+        ৪-লেন হাইওয়েতে বড় গাড়ি, বাস, ট্রাক ও ঘোড়ার গাড়ির পাশ কাটিয়ে চালান!
+      </p>
+
+      <div class="hud-glass rounded-2xl p-4 w-full max-w-xs mb-6 text-left text-xs text-slate-300 space-y-2">
+        <div class="flex items-center justify-between">
+          <span>স্টিয়ারিং হুইল:</span>
+          <span class="font-bold text-white">ঘোরান (Drag / ← → / A D)</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>নাইট্রো স্পিড বুস্ট:</span>
+          <span class="font-bold text-orange-400">Space / ↑ / W</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>হর্ন বাজান:</span>
+          <span class="font-bold text-yellow-300">H অথবা 📯 বাটন</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span>সতর্কতা:</span>
+          <span class="font-bold text-red-400">টাচ লাগলেই Game Over!</span>
+        </div>
+      </div>
+
+      <button id="startBtn" class="arcade-btn px-10 py-3.5 rounded-2xl text-lg font-bold text-white cursor-pointer tracking-wide">
+        খেলা শুরু করুন • Start
+      </button>
+    </div>
+
+    <!-- গেম ওভার ওভারলে -->
+    <div id="gameOverOverlay" class="hidden absolute inset-0 bg-slate-950/82 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-20">
+      <div class="w-16 h-16 rounded-2xl bg-red-500/20 border border-red-400/40 flex items-center justify-center text-3xl mb-3">
+        💥
+      </div>
+      <h2 class="text-3xl font-black text-white">দুর্ঘটনা ঘটেছে!</h2>
+      <p class="text-sm text-slate-400 mb-5">Game Over — আবার চেষ্টা করুন</p>
+
+      <div class="hud-glass rounded-2xl p-5 w-full max-w-xs grid grid-cols-3 gap-3 mb-6">
+        <div>
+          <div class="text-[11px] text-slate-400">স্কোর</div>
+          <div id="finalScoreEl" class="text-2xl font-black text-amber-400 tabular-nums">0</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">দূরত্ব</div>
+          <div id="finalDistEl" class="text-2xl font-black text-sky-400 tabular-nums">0m</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">হাই স্কোর</div>
+          <div id="finalBestEl" class="text-2xl font-black text-emerald-400 tabular-nums">0</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" class="arcade-btn px-10 py-3.5 rounded-2xl text-lg font-bold text-white cursor-pointer">
+        আবার খেলুন • Restart
+      </button>
+    </div>
+
+    <!-- নিচের ইন্টারেক্টিভ কন্ট্রোল: হর্ন, নাইট্রো এবং স্টিয়ারিং হুইল -->
+    <div class="absolute bottom-3 left-3 right-3 flex items-end justify-between pointer-events-none z-10">
+      <!-- বাম পাশে নাইট্রো ও হর্ন -->
+      <div class="flex flex-col gap-2 pointer-events-auto">
+        <button id="btnHorn" class="ctrl-btn horn-btn w-12 h-12 rounded-2xl flex items-center justify-center text-xl cursor-pointer" title="হর্ন (H)">
+          📯
+        </button>
+        <button id="btnNitro" class="ctrl-btn nitro-btn px-4 h-12 rounded-2xl flex items-center gap-1.5 text-amber-300 font-bold text-xs tracking-wide cursor-pointer" title="নাইট্রো বুস্ট (Space)">
+          ⚡ <span>NITRO</span>
+        </button>
+      </div>
+
+      <!-- ডান/মাঝে বড় ইন্টারেক্টিভ স্টিয়ারিং হুইল -->
+      <div id="steeringWheelWrap" class="pointer-events-auto w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center mr-1" aria-label="স্টিয়ারিং হুইল">
+        <svg id="steeringWheel" viewBox="0 0 120 120" class="w-full h-full">
+          <!-- বাইরের রিম -->
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#1e293b" stroke-width="14"/>
+          <circle cx="60" cy="60" r="50" fill="none" stroke="#475569" stroke-width="3" opacity="0.7"/>
+          <!-- টপ সেন্টার মার্কার (লাল/কমলা) -->
+          <rect x="55" y="4" width="10" height="12" rx="3" fill="#f97316"/>
+          <!-- স্পোকস -->
+          <path d="M16 56 L50 56 L50 66 L16 66 Z" fill="#334155"/>
+          <path d="M70 56 L104 56 L104 66 L70 66 Z" fill="#334155"/>
+          <path d="M54 68 L66 68 L68 106 L52 106 Z" fill="#334155"/>
+          <!-- হুইল গ্রিপ হাইলাইট -->
+          <path d="M22 30 A48 48 0 0 0 12 60" fill="none" stroke="#0f172a" stroke-width="16" stroke-linecap="round"/>
+          <path d="M98 30 A48 48 0 0 1 108 60" fill="none" stroke="#0f172a" stroke-width="16" stroke-linecap="round"/>
+          <!-- মাঝখানের হাব / এয়ারব্যাগ -->
+          <circle cx="60" cy="60" r="19" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+          <circle cx="60" cy="60" r="11" fill="#1e293b"/>
+          <text x="60" y="63" text-anchor="middle" fill="#f97316" font-size="8" font-weight="900" font-family="Inter, sans-serif">CAR</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    // UI এলিমেন্টস
+    const scoreEl = document.getElementById("scoreEl");
+    const distEl = document.getElementById("distEl");
+    const bestEl = document.getElementById("bestEl");
+    const speedEl = document.getElementById("speedEl");
+    const nitroBar = document.getElementById("nitroBar");
+    const muteBtn = document.getElementById("muteBtn");
+    const crashFlash = document.getElementById("crashFlash");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreEl = document.getElementById("finalScoreEl");
+    const finalDistEl = document.getElementById("finalDistEl");
+    const finalBestEl = document.getElementById("finalBestEl");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const btnNitro = document.getElementById("btnNitro");
+    const btnHorn = document.getElementById("btnHorn");
+    const steeringWheelWrap = document.getElementById("steeringWheelWrap");
+    const steeringWheel = document.getElementById("steeringWheel");
+
+    // প্রশস্ত ৪-লেন ভার্চুয়াল ওয়ার্ল্ড
+    const W = 600;
+    const H = 860;
+    const ROAD_LEFT = 56;
+    const ROAD_RIGHT = W - 56;
+    const ROAD_W = ROAD_RIGHT - ROAD_LEFT; // 488px
+    const LANE_COUNT = 4;
+    const LANE_W = ROAD_W / LANE_COUNT; // 122px প্রতি লেন
+
+    function laneCenterX(laneIndex) {
+      return ROAD_LEFT + LANE_W * laneIndex + LANE_W / 2;
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+    }
+    window.addEventListener("resize", resizeCanvas);
+
+    // Web Audio API সিন্থেসাইজড সাউন্ড
+    let isMuted = false;
+    let audioCtx = null;
+    let engineOsc = null;
+    let engineGain = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function startEngineSound() {
+      const ac = getAudioCtx();
+      if (!ac || engineOsc) return;
+      engineOsc = ac.createOscillator();
+      engineGain = ac.createGain();
+      engineOsc.type = "sawtooth";
+      engineOsc.frequency.value = 55;
+      engineGain.gain.value = 0.0;
+      const filter = ac.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 260;
+      engineOsc.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(ac.destination);
+      engineOsc.start();
+    }
+
+    function updateEngineSound(speed, active) {
+      if (!engineOsc || !engineGain || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const targetVol = !isMuted && active ? 0.045 : 0;
+      const targetFreq = 48 + speed * 8.5;
+      engineGain.gain.setTargetAtTime(targetVol, now, 0.06);
+      engineOsc.frequency.setTargetAtTime(targetFreq, now, 0.06);
+    }
+
+    function playTone(freq, endFreq, duration, type = "sine", vol = 0.15) {
+      if (isMuted) return;
+      const ac = getAudioCtx();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playHornSound() {
+      if (isMuted) return;
+      playTone(415, 405, 0.22, "sawtooth", 0.11);
+      playTone(520, 510, 0.22, "sawtooth", 0.11);
+    }
+    function playCoinSound() { playTone(880, 1320, 0.12, "sine", 0.14); }
+    function playNearMissSound() { playTone(540, 920, 0.15, "triangle", 0.14); }
+    function playCrashSound() { playTone(160, 28, 0.42, "sawtooth", 0.28); }
+    function playNitroPickupSound() { playTone(440, 1100, 0.22, "triangle", 0.16); }
+
+    muteBtn.addEventListener("click", () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? "🔇" : "🔊";
+    });
+
+    // হাই স্কোর (localStorage)
+    let bestScore = 0;
+    try {
+      bestScore = parseInt(localStorage.getItem("my_car_best_score") || "0", 10) || 0;
+    } catch (e) {
+      bestScore = 0;
+    }
+    bestEl.textContent = bestScore;
+
+    // ইনপুট ও স্টিয়ারিং হুইল স্টেট
+    const keys = { left: false, right: false, up: false, down: false, nitro: false };
+    let wheelAngle = 0; // -110 থেকে +110 ডিগ্রি
+    let isDraggingWheel = false;
+    let dragStartAngle = 0;
+    let dragBaseWheelAngle = 0;
+
+    function getPointerAngleFromWheelCenter(clientX, clientY) {
+      const rect = steeringWheelWrap.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    }
+
+    steeringWheelWrap.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      steeringWheelWrap.setPointerCapture(e.pointerId);
+      isDraggingWheel = true;
+      dragStartAngle = getPointerAngleFromWheelCenter(e.clientX, e.clientY);
+      dragBaseWheelAngle = wheelAngle;
+    });
+
+    steeringWheelWrap.addEventListener("pointermove", (e) => {
+      if (!isDraggingWheel) return;
+      e.preventDefault();
+      const current = getPointerAngleFromWheelCenter(e.clientX, e.clientY);
+      let delta = current - dragStartAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      wheelAngle = Math.max(-110, Math.min(110, dragBaseWheelAngle + delta));
+    });
+
+    function releaseWheel() {
+      isDraggingWheel = false;
+    }
+    steeringWheelWrap.addEventListener("pointerup", releaseWheel);
+    steeringWheelWrap.addEventListener("pointercancel", releaseWheel);
+    steeringWheelWrap.addEventListener("pointerleave", releaseWheel);
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowLeft", "KeyA"].includes(e.code)) keys.left = true;
+      if (["ArrowRight", "KeyD"].includes(e.code)) keys.right = true;
+      if (["ArrowUp", "KeyW", "Space"].includes(e.code)) {
+        if (gameState !== "playing" && e.code === "Space") {
+          startGame();
+        } else {
+          keys.nitro = true;
+        }
+      }
+      if (["ArrowDown", "KeyS"].includes(e.code)) keys.down = true;
+      if (e.code === "KeyH") {
+        btnHorn.classList.add("active");
+        playHornSound();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (["ArrowLeft", "KeyA"].includes(e.code)) keys.left = false;
+      if (["ArrowRight", "KeyD"].includes(e.code)) keys.right = false;
+      if (["ArrowUp", "KeyW", "Space"].includes(e.code)) keys.nitro = false;
+      if (["ArrowDown", "KeyS"].includes(e.code)) keys.down = false;
+      if (e.code === "KeyH") btnHorn.classList.remove("active");
+    });
+
+    // নাইট্রো ও হর্ন বাটন
+    btnNitro.addEventListener("pointerdown", (e) => { e.preventDefault(); keys.nitro = true; btnNitro.classList.add("active"); });
+    btnNitro.addEventListener("pointerup", () => { keys.nitro = false; btnNitro.classList.remove("active"); });
+    btnNitro.addEventListener("pointerleave", () => { keys.nitro = false; btnNitro.classList.remove("active"); });
+    btnNitro.addEventListener("pointercancel", () => { keys.nitro = false; btnNitro.classList.remove("active"); });
+
+    btnHorn.addEventListener("pointerdown", (e) => { e.preventDefault(); btnHorn.classList.add("active"); playHornSound(); });
+    btnHorn.addEventListener("pointerup", () => btnHorn.classList.remove("active"));
+    btnHorn.addEventListener("pointerleave", () => btnHorn.classList.remove("active"));
+
+    // গেম স্টেট
+    let gameState = "start"; // start | playing | gameover
+    let score = 0;
+    let distanceMeters = 0;
+    let baseSpeed = 6.2;
+    let currentSpeed = 6.2;
+    let roadOffset = 0;
+    let nitro = 100;
+    let spawnTimer = 0;
+    let itemTimer = 0;
+    let screenShake = 0;
+
+    // প্লেয়ার কার (অনেক বড় ও স্পষ্ট)
+    const player = {
+      x: laneCenterX(1),
+      y: H - 205,
+      w: 68,
+      h: 124,
+      vx: 0,
+      angle: 0,
+      braking: false,
+      boosting: false
+    };
+
+    let traffic = [];
+    let items = [];
+    let particles = [];
+    let floatingTexts = [];
+    let speedLines = [];
+    let props = [];
+
+    function initProps() {
+      props = [];
+      for (let y = -120; y < H + 120; y += 115) {
+        props.push({ side: "left", y, type: Math.random() > 0.35 ? "tree" : "lamp" });
+        props.push({ side: "right", y: y + 45, type: Math.random() > 0.35 ? "tree" : "lamp" });
+      }
+    }
+
+    // অনেক বড় ও ডিটেইলড ট্রাফিক গাড়ি ও ঘোড়ার গাড়ি
+    const VEHICLE_TYPES = [
+      { kind: "sedan", w: 66, h: 120, speedFactor: 0.50, colors: ["#3b82f6", "#ef4444", "#10b981", "#a855f7", "#e2e8f0"] },
+      { kind: "taxi", w: 66, h: 120, speedFactor: 0.55, colors: ["#facc15"] },
+      { kind: "suv", w: 72, h: 130, speedFactor: 0.46, colors: ["#475569", "#0f766e", "#991b1b"] },
+      { kind: "truck", w: 78, h: 170, speedFactor: 0.36, colors: ["#f97316", "#64748b", "#0284c7"] },
+      { kind: "bus", w: 84, h: 204, speedFactor: 0.32, colors: ["#16a34a", "#dc2626", "#2563eb"] },
+      { kind: "horse_cart", w: 68, h: 142, speedFactor: 0.22, colors: ["#92400e"] }
+    ];
+
+    function spawnTraffic() {
+      const occupiedLanes = new Set();
+      for (const v of traffic) {
+        if (v.y < 230) occupiedLanes.add(v.lane);
+      }
+      const freeLanes = [];
+      for (let i = 0; i < LANE_COUNT; i++) {
+        if (!occupiedLanes.has(i)) freeLanes.push(i);
+      }
+      // সবসময় অন্তত ১টি লেন ফাঁকা রাখি যাতে গেম ফেয়ার থাকে
+      if (freeLanes.length <= 1) return;
+
+      const lane = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+      const isHorseCart = Math.random() < 0.14;
+      const type = isHorseCart
+        ? VEHICLE_TYPES[VEHICLE_TYPES.length - 1]
+        : VEHICLE_TYPES[Math.floor(Math.random() * (VEHICLE_TYPES.length - 1))];
+      const color = type.colors[Math.floor(Math.random() * type.colors.length)];
+
+      traffic.push({
+        lane,
+        x: laneCenterX(lane),
+        y: -type.h - 40,
+        w: type.w,
+        h: type.h,
+        kind: type.kind,
+        color,
+        speed: baseSpeed * type.speedFactor + Math.random() * 0.6,
+        nearMissed: false,
+        animPhase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function spawnItem() {
+      const lane = Math.floor(Math.random() * LANE_COUNT);
+      const isNitro = Math.random() < 0.28;
+      items.push({
+        x: laneCenterX(lane),
+        y: -40,
+        r: 18,
+        kind: isNitro ? "nitro" : "coin",
+        bob: Math.random() * Math.PI * 2
+      });
+    }
+
+    function startGame() {
+      startEngineSound();
+      gameState = "playing";
+      score = 0;
+      distanceMeters = 0;
+      baseSpeed = 6.2;
+      currentSpeed = 6.2;
+      nitro = 100;
+      spawnTimer = 0;
+      itemTimer = 0;
+      screenShake = 0;
+      wheelAngle = 0;
+      isDraggingWheel = false;
+      traffic = [];
+      items = [];
+      particles = [];
+      floatingTexts = [];
+      speedLines = [];
+      player.x = laneCenterX(1);
+      player.vx = 0;
+      player.angle = 0;
+      initProps();
+
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    function addFloatingText(x, y, text, color) {
+      floatingTexts.push({ x, y, text, color, life: 1.0 });
+    }
+
+    function spawnParticles(x, y, count, colors, speed = 5) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 1.5 + Math.random() * speed;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          size: 3 + Math.random() * 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1.0
+        });
+      }
+    }
+
+    function formatDist(m) {
+      if (m >= 1000) return `${(m / 1000).toFixed(2)}km`;
+      return `${Math.floor(m)}m`;
+    }
+
+    function triggerCrash() {
+      gameState = "gameover";
+      screenShake = 22;
+      updateEngineSound(0, false);
+      playCrashSound();
+
+      // ক্র্যাশ ফ্ল্যাশ
+      crashFlash.style.opacity = "1";
+      setTimeout(() => { crashFlash.style.opacity = "0"; }, 180);
+
+      spawnParticles(player.x, player.y, 40, ["#f97316", "#facc15", "#ef4444", "#cbd5e1"], 7);
+
+      const finalScore = Math.floor(score);
+      if (finalScore > bestScore) {
+        bestScore = finalScore;
+        try {
+          localStorage.setItem("my_car_best_score", String(bestScore));
+        } catch (e) {}
+      }
+      bestEl.textContent = bestScore;
+      finalScoreEl.textContent = finalScore;
+      finalDistEl.textContent = formatDist(distanceMeters);
+      finalBestEl.textContent = bestScore;
+
+      setTimeout(() => {
+        if (gameState === "gameover") {
+          gameOverOverlay.classList.remove("hidden");
+        }
+      }, 360);
+    }
+
+    // ড্রয়িং ফাংশনসমূহ
+    function drawRoad() {
+      // ঘাসের মাঠ
+      ctx.fillStyle = "#166534";
+      ctx.fillRect(0, 0, ROAD_LEFT, H);
+      ctx.fillRect(ROAD_RIGHT, 0, W - ROAD_RIGHT, H);
+
+      // ঘাসের স্ট্রাইপ
+      ctx.fillStyle = "#15803d";
+      const stripeH = 66;
+      const offset = roadOffset % (stripeH * 2);
+      for (let y = offset - stripeH * 2; y < H + stripeH; y += stripeH * 2) {
+        ctx.fillRect(0, y, ROAD_LEFT, stripeH);
+        ctx.fillRect(ROAD_RIGHT, y, W - ROAD_RIGHT, stripeH);
+      }
+
+      // অ্যাসফল্ট রাস্তা
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(ROAD_LEFT, 0, ROAD_W, H);
+
+      // সাইড শোল্ডার লাইন
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(ROAD_LEFT + 6, 0, 4, H);
+      ctx.fillRect(ROAD_RIGHT - 10, 0, 4, H);
+
+      // লাল-সাদা কার্ব
+      const curbH = 38;
+      const cOff = roadOffset % (curbH * 2);
+      for (let y = cOff - curbH * 2; y < H + curbH; y += curbH) {
+        const isRed = Math.floor((y - cOff) / curbH) % 2 === 0;
+        ctx.fillStyle = isRed ? "#ef4444" : "#f8fafc";
+        ctx.fillRect(ROAD_LEFT - 8, y, 8, curbH);
+        ctx.fillRect(ROAD_RIGHT, y, 8, curbH);
+      }
+
+      // লেন মার্কিং
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.58)";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([40, 36]);
+      ctx.lineDashOffset = -roadOffset;
+      for (let i = 1; i < LANE_COUNT; i++) {
+        const lx = ROAD_LEFT + LANE_W * i;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, H);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // গাছ ও স্ট্রিটলাইট
+      for (const p of props) {
+        const px = p.side === "left" ? 26 : W - 26;
+        if (p.type === "tree") {
+          ctx.fillStyle = "rgba(0,0,0,0.3)";
+          ctx.beginPath();
+          ctx.arc(px + 4, p.y + 6, 21, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#14532d";
+          ctx.beginPath();
+          ctx.arc(px, p.y, 21, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#22c55e";
+          ctx.beginPath();
+          ctx.arc(px - 3, p.y - 4, 13, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "#475569";
+          ctx.beginPath();
+          ctx.arc(px, p.y, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          const gx = p.side === "left" ? ROAD_LEFT + 14 : ROAD_RIGHT - 14;
+          const grad = ctx.createRadialGradient(gx, p.y, 2, gx, p.y, 48);
+          grad.addColorStop(0, "rgba(254, 240, 138, 0.28)");
+          grad.addColorStop(1, "rgba(254, 240, 138, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(gx, p.y, 48, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawPlayerCar() {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.angle);
+
+      const hw = player.w / 2;
+      const hh = player.h / 2;
+
+      // হেডলাইট বিম
+      const beam = ctx.createLinearGradient(0, -hh, 0, -hh - 170);
+      beam.addColorStop(0, "rgba(254, 249, 195, 0.36)");
+      beam.addColorStop(1, "rgba(254, 249, 195, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 8, -hh);
+      ctx.lineTo(-hw - 36, -hh - 170);
+      ctx.lineTo(hw + 36, -hh - 170);
+      ctx.lineTo(hw - 8, -hh);
+      ctx.closePath();
+      ctx.fill();
+
+      // শ্যাডো
+      ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+      ctx.beginPath();
+      ctx.roundRect(-hw + 5, -hh + 8, player.w, player.h, 16);
+      ctx.fill();
+
+      // বড় চাকা
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-hw - 5, -hh + 20, 7, 24);
+      ctx.fillRect(hw - 2, -hh + 20, 7, 24);
+      ctx.fillRect(-hw - 5, hh - 44, 7, 24);
+      ctx.fillRect(hw - 2, hh - 44, 7, 24);
+
+      // গাড়ির বডি
+      const bodyGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+      bodyGrad.addColorStop(0, "#b91c1c");
+      bodyGrad.addColorStop(0.5, "#f97316");
+      bodyGrad.addColorStop(1, "#b91c1c");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, player.w, player.h, 16);
+      ctx.fill();
+
+      // রেসিং স্ট্রাইপ
+      ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.fillRect(-5, -hh + 2, 10, player.h - 4);
+
+      // সামনের ও পেছনের কাঁচ
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-hw + 8, -hh + 28, player.w - 16, 26, 7);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-hw + 11, hh - 34, player.w - 22, 18, 5);
+      ctx.fill();
+
+      // ছাদ
+      ctx.fillStyle = "#ea580c";
+      ctx.beginPath();
+      ctx.roundRect(-hw + 10, -hh + 50, player.w - 20, 38, 7);
+      ctx.fill();
+
+      // সাইড মিরর
+      ctx.fillStyle = "#dc2626";
+      ctx.fillRect(-hw - 5, -hh + 36, 7, 10);
+      ctx.fillRect(hw - 2, -hh + 36, 7, 10);
+
+      // হেডলাইট
+      ctx.fillStyle = "#fef9c3";
+      ctx.fillRect(-hw + 8, -hh + 2, 14, 6);
+      ctx.fillRect(hw - 22, -hh + 2, 14, 6);
+
+      // ব্রেক লাইট
+      ctx.fillStyle = player.braking ? "#ff1f1f" : "#7f1d1d";
+      ctx.fillRect(-hw + 8, hh - 6, 15, 6);
+      ctx.fillRect(hw - 23, hh - 6, 15, 6);
+
+      // নাইট্রো ফ্লেম
+      if (player.boosting) {
+        const flameLen = 26 + Math.random() * 20;
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.moveTo(-16, hh);
+        ctx.lineTo(-8, hh + flameLen);
+        ctx.lineTo(0, hh);
+        ctx.moveTo(0, hh);
+        ctx.lineTo(8, hh + flameLen);
+        ctx.lineTo(16, hh);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(0, hh + 8, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawTrafficVehicle(v) {
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      const hw = v.w / 2;
+      const hh = v.h / 2;
+
+      // শ্যাডো
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.roundRect(-hw + 5, -hh + 8, v.w, v.h, 12);
+      ctx.fill();
+
+      if (v.kind === "horse_cart") {
+        // বড় কাঠের চাকা
+        ctx.fillStyle = "#451a03";
+        ctx.fillRect(-hw - 5, hh - 58, 9, 40);
+        ctx.fillRect(hw - 4, hh - 58, 9, 40);
+
+        // কার্ট বডি
+        ctx.fillStyle = "#92400e";
+        ctx.beginPath();
+        ctx.roundRect(-hw + 3, -10, v.w - 6, hh + 8, 8);
+        ctx.fill();
+        ctx.strokeStyle = "#d97706";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // কার্টের ছাউনি
+        ctx.fillStyle = "#fef3c7";
+        ctx.beginPath();
+        ctx.roundRect(-hw + 8, 4, v.w - 16, 44, 7);
+        ctx.fill();
+
+        // কাঠের রড
+        ctx.strokeStyle = "#78350f";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-15, -10);
+        ctx.lineTo(-12, -48);
+        ctx.moveTo(15, -10);
+        ctx.lineTo(12, -48);
+        ctx.stroke();
+
+        // ঘোড়া
+        const bob = Math.sin(v.animPhase) * 3.5;
+        ctx.fillStyle = "#78350f";
+        ctx.beginPath();
+        ctx.ellipse(0, -hh + 34 + bob, 14, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#451a03";
+        ctx.beginPath();
+        ctx.ellipse(0, -hh + 10 + bob, 8.5, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      // চাকা
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(-hw - 5, -hh + 18, 7, 24);
+      ctx.fillRect(hw - 2, -hh + 18, 7, 24);
+      ctx.fillRect(-hw - 5, hh - 42, 7, 24);
+      ctx.fillRect(hw - 2, hh - 42, 7, 24);
+
+      // বডি
+      ctx.fillStyle = v.color;
+      ctx.beginPath();
+      ctx.roundRect(-hw, -hh, v.w, v.h, v.kind === "bus" || v.kind === "truck" ? 10 : 14);
+      ctx.fill();
+
+      if (v.kind === "bus") {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(-hw + 6, -hh + 8, v.w - 12, 26);
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(-hw + 8, -hh + 48, v.w - 16, v.h - 72);
+        // ছাদের এসি ইউনিট
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.roundRect(-18, -28, 36, 56, 6);
+        ctx.fill();
+      } else if (v.kind === "truck") {
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(-hw + 8, -hh + 12, v.w - 16, 20);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.beginPath();
+        ctx.roundRect(-hw + 3, -hh + 48, v.w - 6, v.h - 54, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(-hw + 8, -hh + 24, v.w - 16, 24, 6);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.roundRect(-hw + 10, hh - 30, v.w - 20, 16, 4);
+        ctx.fill();
+        if (v.kind === "taxi") {
+          ctx.fillStyle = "#111827";
+          ctx.fillRect(-13, -6, 26, 12);
+          ctx.fillStyle = "#fef08a";
+          ctx.fillRect(-9, -3, 18, 6);
+        }
+      }
+
+      // টেইল লাইট
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-hw + 8, hh - 6, 13, 5);
+      ctx.fillRect(hw - 21, hh - 6, 13, 5);
+
+      ctx.restore();
+    }
+
+    function drawItem(it) {
+      const y = it.y + Math.sin(it.bob) * 4;
+      ctx.save();
+      ctx.translate(it.x, y);
+      if (it.kind === "coin") {
+        ctx.fillStyle = "rgba(250, 204, 21, 0.3)";
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r + 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.fillStyle = "#92400e";
+        ctx.font = "bold 17px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("৳", 0, 1);
+      } else {
+        ctx.fillStyle = "rgba(249, 115, 22, 0.32)";
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r + 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ea580c";
+        ctx.beginPath();
+        ctx.roundRect(-12, -17, 24, 34, 6);
+        ctx.fill();
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = "#fef08a";
+        ctx.font = "bold 16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("⚡", 0, 1);
+      }
+      ctx.restore();
+    }
+
+    function updateAndDraw() {
+      ctx.save();
+      if (screenShake > 0) {
+        const sx = (Math.random() - 0.5) * screenShake;
+        const sy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(sx, sy);
+        screenShake *= 0.84;
+      }
+
+      // কিবোর্ড ইনপুট স্টিয়ারিং হুইলে সিঙ্ক করা
+      if (keys.left) {
+        wheelAngle = Math.max(-110, wheelAngle - 9);
+      } else if (keys.right) {
+        wheelAngle = Math.min(110, wheelAngle + 9);
+      } else if (!isDraggingWheel) {
+        // ছেড়ে দিলে অটো-সেন্টার
+        wheelAngle *= 0.82;
+        if (Math.abs(wheelAngle) < 0.8) wheelAngle = 0;
+      }
+      steeringWheel.style.transform = `rotate(${wheelAngle}deg)`;
+
+      if (gameState === "playing") {
+        const wantsBoost = keys.nitro && nitro > 2;
+        player.boosting = wantsBoost;
+        player.braking = keys.down;
+
+        if (wantsBoost) {
+          nitro = Math.max(0, nitro - 0.65);
+          currentSpeed = baseSpeed + 5.6;
+        } else if (keys.down) {
+          currentSpeed = Math.max(2.8, baseSpeed - 3.5);
+          nitro = Math.min(100, nitro + 0.18);
+        } else {
+          currentSpeed += (baseSpeed - currentSpeed) * 0.08;
+          nitro = Math.min(100, nitro + 0.12);
+        }
+
+        baseSpeed = Math.min(14.5, 6.2 + score * 0.0012);
+        score += currentSpeed * 0.15;
+        distanceMeters += currentSpeed * 0.18;
+        roadOffset += currentSpeed * 1.45;
+        updateEngineSound(currentSpeed, true);
+
+        // স্টিয়ারিং হুইলের অ্যাঙ্গেল অনুযায়ী গাড়ির মুভমেন্ট
+        const steerRatio = wheelAngle / 110; // -1 থেকে +1
+        player.vx = steerRatio * 9.2;
+        player.x += player.vx;
+
+        const minX = ROAD_LEFT + player.w / 2 + 4;
+        const maxX = ROAD_RIGHT - player.w / 2 - 4;
+        player.x = Math.max(minX, Math.min(maxX, player.x));
+        player.angle = steerRatio * 0.16;
+
+        // গাছ/লাইট মুভমেন্ট
+        for (const p of props) {
+          p.y += currentSpeed * 1.45;
+          if (p.y > H + 70) p.y = -90;
+        }
+
+        // স্পনিং
+        spawnTimer += currentSpeed;
+        const spawnThreshold = Math.max(210, 390 - baseSpeed * 11);
+        if (spawnTimer >= spawnThreshold) {
+          spawnTraffic();
+          spawnTimer = 0;
+        }
+
+        itemTimer += 1;
+        if (itemTimer >= 175) {
+          spawnItem();
+          itemTimer = 0;
+        }
+
+        // ট্রাফিক আপডেট ও স্ট্রিক্ট কলিশন ডিটেকশন (টাচ লাগলেই Game Over)
+        for (let i = traffic.length - 1; i >= 0; i--) {
+          const v = traffic[i];
+          v.y += Math.max(1.4, currentSpeed - v.speed * 0.55);
+          v.animPhase += 0.18;
+
+          const overlapX = Math.abs(player.x - v.x) < (player.w + v.w) * 0.48;
+          const overlapY = Math.abs(player.y - v.y) < (player.h + v.h) * 0.48;
+          if (overlapX && overlapY) {
+            triggerCrash();
+            break;
+          }
+
+          if (!v.nearMissed && v.y > player.y + player.h * 0.48 && Math.abs(player.x - v.x) < LANE_W * 1.1) {
+            v.nearMissed = true;
+            score += 50;
+            playNearMissSound();
+            addFloatingText(player.x, player.y - 68, "+50 ওভারটেক!", "#4ade80");
+          }
+
+          if (v.y > H + 180) traffic.splice(i, 1);
+        }
+
+        // কালেক্টিবল আপডেট
+        for (let i = items.length - 1; i >= 0; i--) {
+          const it = items[i];
+          it.y += currentSpeed * 0.95;
+          it.bob += 0.12;
+          const dist = Math.hypot(player.x - it.x, player.y - it.y);
+          if (dist < 48) {
+            if (it.kind === "coin") {
+              score += 100;
+              playCoinSound();
+              addFloatingText(it.x, it.y, "+100 ৳", "#facc15");
+            } else {
+              nitro = Math.min(100, nitro + 40);
+              playNitroPickupSound();
+              addFloatingText(it.x, it.y, "NITRO +40%", "#fb923c");
+            }
+            spawnParticles(it.x, it.y, 12, ["#facc15", "#ffffff"], 4);
+            items.splice(i, 1);
+            continue;
+          }
+          if (it.y > H + 70) items.splice(i, 1);
+        }
+
+        if (currentSpeed > 10 || player.boosting) {
+          speedLines.push({
+            x: ROAD_LEFT + Math.random() * ROAD_W,
+            y: -40,
+            len: 36 + Math.random() * 60
+          });
+        }
+
+        scoreEl.textContent = Math.floor(score);
+        distEl.textContent = formatDist(distanceMeters);
+        speedEl.textContent = Math.round(currentSpeed * 16);
+        nitroBar.style.width = `${nitro}%`;
+      } else {
+        updateEngineSound(0, false);
+        roadOffset += 2.2;
+        for (const p of props) {
+          p.y += 2.2;
+          if (p.y > H + 70) p.y = -90;
+        }
+      }
+
+      drawRoad();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.lineWidth = 2.5;
+      for (let i = speedLines.length - 1; i >= 0; i--) {
+        const sl = speedLines[i];
+        ctx.beginPath();
+        ctx.moveTo(sl.x, sl.y);
+        ctx.lineTo(sl.x, sl.y + sl.len);
+        ctx.stroke();
+        sl.y += currentSpeed * 2.9;
+        if (sl.y > H) speedLines.splice(i, 1);
+      }
+
+      for (const it of items) drawItem(it);
+      for (const v of traffic) drawTrafficVehicle(v);
+      drawPlayerCar();
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life -= 0.032;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.font = "bold 20px 'Hind Siliguri', sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+        ft.y -= 1.5;
+        ft.life -= 0.025;
+        if (ft.life <= 0) floatingTexts.splice(i, 1);
+      }
+
+      ctx.restore();
+      requestAnimationFrame(updateAndDraw);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      initProps();
+      updateAndDraw();
+    };
+  </script>
+</body>
+</html>
